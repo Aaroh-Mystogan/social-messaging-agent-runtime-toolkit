@@ -5,7 +5,7 @@ All notable changes to SMART, the Social Messaging Agent Runtime Toolkit, are re
 ## [Unreleased]
 
 ### Admin console
-- Delete all conversations, and so Nuclear reset, now reads every page of actors, sessions and events, where it read the first 50 actors and the first page of each actor's sessions, so a stack with more users kept their conversations while the console reported success. It answers 502 with the counts when an event could not be deleted or listed, as deleting one conversation does, where it answered 200 and only logged the failure, and it no longer lists the same page again after each pass, so an event whose delete keeps failing does not loop until the Lambda times out (#32).
+- Delete all conversations now reads every page of actors, sessions and events, where it read the first 50 actors and the first page of each actor's sessions, so a stack with more users kept their conversations while the console reported success. It answers 502 with the counts when an event could not be deleted or listed, as deleting one conversation does, where it answered 200 and only logged the failure, and it no longer lists the same page again after each pass, so an event whose delete keeps failing does not loop until the Lambda times out (#32).
 
 ## [2026.12.0] - 2026-12-01
 
