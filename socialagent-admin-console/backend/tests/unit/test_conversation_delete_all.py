@@ -94,6 +94,44 @@ def test_events_are_read_across_pages(agentcore):
     assert agentcore.list_events.call_args_list[1].kwargs["nextToken"] == "t1"
 
 
+def test_every_event_is_listed_before_any_is_deleted(agentcore):
+    """A nextToken may not survive the deletes of the events before it, so a
+    session's events are read through first and deleted after."""
+    calls: list[str] = []
+    pages = iter(
+        [
+            {"events": [{"eventId": "e1"}], "nextToken": "t1"},
+            {"events": [{"eventId": "e2"}]},
+        ]
+    )
+
+    def list_events(**_kwargs):
+        calls.append("list")
+        return next(pages)
+
+    agentcore.list_events.side_effect = list_events
+    agentcore.delete_event.side_effect = lambda **_kwargs: calls.append("delete")
+
+    status, body = _delete_all()
+
+    assert status == 200
+    assert body["deleted"] == 2
+    assert calls == ["list", "list", "delete", "delete"]
+
+
+def test_events_listed_before_a_failed_page_are_still_deleted(agentcore):
+    agentcore.list_events.side_effect = [
+        {"events": [{"eventId": "e1"}], "nextToken": "t1"},
+        _client_error("ThrottlingException"),
+    ]
+
+    status, body = _delete_all()
+
+    assert status == 502
+    assert body["deleted"] == 1
+    assert "could not be listed" in body["error"]
+
+
 def test_an_event_that_cannot_be_deleted_is_an_error_and_not_listed_again(agentcore):
     agentcore.delete_event.side_effect = _client_error("ThrottlingException")
 
