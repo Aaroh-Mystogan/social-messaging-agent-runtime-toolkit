@@ -49,7 +49,8 @@ def handle_delete_all_conversations(params, _body):
     """Delete ALL memory events for ALL actors in a stack.
 
     Reads every page of actors, of each actor's sessions and of each session's
-    events. Answers 502 with the counts when an event could not be deleted or
+    events, and reads a session's events through before deleting any of them.
+    Answers 502 with the counts when an event could not be deleted or
     listed, since conversations are then still there, at least in part. Nothing
     left to delete is a 200 with ``deleted: 0``.
     """
@@ -91,18 +92,14 @@ def handle_delete_all_conversations(params, _body):
                     unlisted = True
                     _log_memory_failure("list_sessions_failed", e)
                 for sid in session_ids:
+                    # Read every event id before deleting any: a nextToken may not
+                    # survive the deletes of the events before it.
                     events_kwargs: dict = {"memoryId": memory_id, "actorId": aid, "sessionId": sid, "maxResults": 100}
+                    event_ids = []
                     try:
                         while True:
                             events = agentcore.list_events(**events_kwargs)
-                            for ev in events.get("events", []):
-                                try:
-                                    agentcore.delete_event(memoryId=memory_id, actorId=aid, sessionId=sid, eventId=ev["eventId"])
-                                    deleted += 1
-                                except Exception as e:
-                                    # Keep deleting the rest; the count reports it.
-                                    failed += 1
-                                    _log_memory_failure("delete_event_failed", e)
+                            event_ids.extend(ev["eventId"] for ev in events.get("events", []))
                             next_tok = events.get("nextToken")
                             if not next_tok:
                                 break
@@ -110,6 +107,14 @@ def handle_delete_all_conversations(params, _body):
                     except Exception as e:
                         unlisted = True
                         _log_memory_failure("list_events_failed", e)
+                    for event_id in event_ids:
+                        try:
+                            agentcore.delete_event(memoryId=memory_id, actorId=aid, sessionId=sid, eventId=event_id)
+                            deleted += 1
+                        except Exception as e:
+                            # Keep deleting the rest; the count reports it.
+                            failed += 1
+                            _log_memory_failure("delete_event_failed", e)
             next_tok = actors_resp.get("nextToken")
             if not next_tok:
                 break
